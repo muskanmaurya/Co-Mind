@@ -8,14 +8,29 @@ const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (character
   "'": '&#39;',
 })[character])
 
-export const createEmailTransport = () => {
-  const host = String(process.env.SMTP_HOST || '').trim()
-  const user = String(process.env.SMTP_USER || process.env.EMAIL_USER || '').trim()
-  const pass = process.env.SMTP_PASS || process.env.EMAIL_PASS || ''
+export const validateEmailConfiguration = (env = process.env) => {
+  const host = String(env.SMTP_HOST || '').trim()
+  const user = String(env.SMTP_USER || env.EMAIL_USER || '').trim()
+  const pass = env.SMTP_PASS || env.EMAIL_PASS || ''
+  const from = String(env.EMAIL_FROM || '').trim()
 
   if (Boolean(user) !== Boolean(pass)) {
     throw new Error('SMTP authentication requires both SMTP_USER and SMTP_PASS.')
   }
+
+  if (!host && (!user || !pass)) {
+    throw new Error('SMTP is not configured. Set SMTP_HOST, SMTP_USER, and SMTP_PASS in the backend environment.')
+  }
+
+  if (!from && !user) {
+    throw new Error('SMTP sender is missing. Set EMAIL_FROM or configure SMTP_USER and SMTP_PASS in the backend environment.')
+  }
+
+  return { host, user, pass, from }
+}
+
+export const createEmailTransport = () => {
+  const { host, user, pass } = validateEmailConfiguration()
 
   if (host) {
     const port = Number(process.env.SMTP_PORT || 587)
@@ -44,12 +59,6 @@ export const createEmailTransport = () => {
       greetingTimeout: 10000,
       socketTimeout: 20000,
     })
-  }
-
-  if (!user || !pass) {
-    throw new Error(
-      'Email is not configured. Set SMTP_HOST, SMTP_USER, and SMTP_PASS, or use EMAIL_USER and EMAIL_PASS for Gmail.'
-    )
   }
 
   return nodemailer.createTransport({
@@ -153,13 +162,8 @@ export const sendInvitationEmail = async (
   invitationLink,
   role = 'editor'
 ) => {
-  const smtpUser = String(process.env.SMTP_USER || process.env.EMAIL_USER || '').trim()
-  const from = String(process.env.EMAIL_FROM || '').trim()
-    || (smtpUser ? `"Co-Mind Workspace" <${smtpUser}>` : '')
-
-  if (!from) {
-    throw new Error('EMAIL_FROM is required when SMTP authentication is not configured.')
-  }
+  const { user, from: configuredFrom } = validateEmailConfiguration()
+  const from = configuredFrom || `"Co-Mind Workspace" <${user}>`
 
   const email = buildInvitationContent({
     invitedEmail,

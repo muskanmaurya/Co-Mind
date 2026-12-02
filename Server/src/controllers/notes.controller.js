@@ -1,7 +1,7 @@
 import { createHash, randomBytes, randomUUID } from 'crypto';
 import noteModel from '../models/notes.model.js';
 import invitationModel from '../models/invitation.model.js';
-import { sendInvitationEmail } from '../services/email.service.js';
+import { sendInvitationEmail, validateEmailConfiguration } from '../services/email.service.js';
 
 /**
  * Verify note ownership helper
@@ -677,6 +677,12 @@ export const inviteCollaborator = async (req, res) => {
       invitationUrl = resolveClientUrl();
     } catch (configError) {
       return res.status(500).json({ message: configError.message });
+    }
+
+    try {
+      validateEmailConfiguration();
+    } catch (emailConfigError) {
+      return res.status(503).json({ message: emailConfigError.message });
     }
 
     const note = await noteModel.findById(id);
