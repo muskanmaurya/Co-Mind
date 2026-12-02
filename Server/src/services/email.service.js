@@ -153,7 +153,6 @@ export const sendInvitationEmail = async (
   invitationLink,
   role = 'editor'
 ) => {
-  const transporter = createEmailTransport()
   const smtpUser = String(process.env.SMTP_USER || process.env.EMAIL_USER || '').trim()
   const from = String(process.env.EMAIL_FROM || '').trim()
     || (smtpUser ? `"Co-Mind Workspace" <${smtpUser}>` : '')
@@ -171,6 +170,7 @@ export const sendInvitationEmail = async (
   })
 
   const replyTo = String(process.env.EMAIL_REPLY_TO || '').trim()
+  const transporter = createEmailTransport()
   return transporter.sendMail({
     from,
     to: email.invitedEmail,

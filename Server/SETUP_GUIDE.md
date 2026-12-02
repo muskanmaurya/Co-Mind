@@ -45,11 +45,13 @@ CLIENT_ORIGINS=http://localhost:5173
 # Important: keep real values only in your local Server/.env file and never commit them to GitHub.
 ```
 
-For Gmail, enable 2-Step Verification and create an App Password for `SMTP_PASS`; do not use your regular Gmail password. For another SMTP provider, set its host, port, and TLS mode instead. `SMTP_SECURE=true` is typically used with port 465; port 587 typically uses `SMTP_SECURE=false`. The sender address in `EMAIL_FROM` must be allowed by your SMTP provider. For hosted deployments, add these values to the server's environment settings rather than the client or source control. Legacy Gmail configuration with `EMAIL_USER` and `EMAIL_PASS` is also supported.
+For local Gmail SMTP, enable 2-Step Verification and create an App Password for `SMTP_PASS`; do not use your regular Gmail password. `SMTP_SECURE=true` is typically used with port 465; port 587 typically uses `SMTP_SECURE=false`. The sender address in `EMAIL_FROM` must be allowed by your SMTP provider. Legacy Gmail configuration with `EMAIL_USER` and `EMAIL_PASS` is also supported.
+
+The same Nodemailer SMTP configuration works locally and in production only when the backend host permits outbound connections to your SMTP provider. Render Free blocks outbound SMTP on ports 25, 465, and 587; Gmail uses 465 or 587, so it cannot deliver from a Render Free service. To keep Nodemailer, run the backend on a plan/host that allows SMTP egress and configure its SMTP settings there.
 
 Invitation links contain a one-time token. The recipient can sign in or create a Co-Mind account with any email address; accepting the link grants that account the invited role on the note.
 
-For production, set `CLIENT_URL` and `CLIENT_ORIGINS` to the deployed frontend's HTTPS origin. Set `PORT` to the port provided by the hosting platform. The client build needs `VITE_BACKEND_API` set to the deployed backend's HTTPS origin.
+For production, set `CLIENT_ORIGINS` to the deployed frontend's HTTPS origin. `CLIENT_URL` can be set explicitly; if omitted, the server derives it when exactly one public origin is configured. Set `PORT` to the port provided by the hosting platform. The client build needs `VITE_BACKEND_API` set to the deployed backend's HTTPS origin.
 
 ### **Generate JWT_SECRET**
 ```bash

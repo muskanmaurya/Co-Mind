@@ -31,7 +31,7 @@ Co-Mind is an AI-powered collaborative notes application that supports real-time
 Prerequisites:
 - Node.js 18+ and npm
 - MongoDB (Atlas recommended) or a local MongoDB instance
-- (Optional) Resend account for sending invitation emails
+- (Optional) SMTP account for sending invitation emails
 
 Server
 
@@ -48,7 +48,7 @@ Required environment variables (Server/.env):
 - `MONGO_URI` — MongoDB connection string
 - `JWT_SECRET` — strong secret for signing tokens
 - `CLIENT_ORIGINS` — comma-separated frontend origins (e.g. `http://localhost:5173`)
-- `CLIENT_URL` — frontend origin used in email invitation links
+- `CLIENT_URL` — canonical frontend URL for email invitations (optional if one public `CLIENT_ORIGINS` entry is configured)
 - `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `EMAIL_FROM` — Nodemailer SMTP settings for invites
 - `GEMINI_API_KEY` — optional for AI features
 
@@ -113,6 +113,7 @@ curl -X POST http://localhost:8000/notes/<NOTE_ID>/invite \
 - Set `VITE_BACKEND_API` in the frontend host to the deployed backend HTTPS origin. Socket.IO uses the same backend URL.
 - Set `CLIENT_URL` and `CLIENT_ORIGINS` in the backend host to the deployed frontend HTTPS origin.
 - Shared-note links use the current frontend origin. Invitation emails use `CLIENT_URL`.
+- Nodemailer SMTP works when the backend host allows SMTP egress. Render Free blocks ports 25, 465, and 587; Gmail uses 465 or 587, so use a backend host/plan that permits SMTP.
 - Keep environment files and credentials out of source control; use hosting-provider environment settings for production.
 
 ---
@@ -133,7 +134,7 @@ curl -X POST http://localhost:8000/notes/<NOTE_ID>/invite \
 
 - `Server/src/models` — Mongoose models for users, notes, invitations
 - `Server/src/controllers` — API controllers
-- `Server/src/services` — Resend email service and AI integration
+- `Server/src/services` — Nodemailer email service and AI integration
 - `Client/src/pages` — Key React pages (Auth, Dashboard, Editor)
 - `Client/src/hooks` — Custom hooks (e.g. `useToast`)
 

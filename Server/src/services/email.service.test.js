@@ -10,7 +10,6 @@ test('formats a readable invitation and escapes user-controlled HTML', () => {
     invitationLink: 'https://example.com/signup?email=a%40b.com&source=invite',
     role: 'viewer',
   })
-
   assert.equal(email.invitedEmail, 'collaborator@example.com')
   assert.match(email.subject, /Alex & Co invited you/)
   assert.match(email.text, /Your role: Viewer \(read-only access\)/)
