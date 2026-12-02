@@ -7,6 +7,7 @@ import {
   updateNote,
   deleteNote,
   generateSummary,
+  acceptInvitation,
   inviteCollaborator,
 } from '../controllers/notes.controller.js';
 import { searchNotes } from '../controllers/dashboard.controller.js';
@@ -15,6 +16,8 @@ const notesRouter = express.Router();
 
 // Apply authentication middleware to all routes in this router
 notesRouter.use(authMiddleware);
+
+notesRouter.post('/invitations/accept', acceptInvitation);
 
 /**
  * POST /notes

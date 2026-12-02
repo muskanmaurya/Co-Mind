@@ -32,8 +32,24 @@ JWT_SECRET=<your_jwt_secret>
 # Get your API key from https://makersuite.google.com/app/apikey
 GEMINI_API_KEY=...
 
+# Invitation email SMTP (Gmail example; use a Google App Password)
+SMTP_HOST=smtp.gmail.com
+SMTP_PORT=465
+SMTP_SECURE=true
+SMTP_USER=<your_email_address>
+SMTP_PASS=<your_16_character_app_password>
+EMAIL_FROM="Co-Mind Workspace <your_email_address>"
+CLIENT_URL=http://localhost:5173
+CLIENT_ORIGINS=http://localhost:5173
+
 # Important: keep real values only in your local Server/.env file and never commit them to GitHub.
 ```
+
+For Gmail, enable 2-Step Verification and create an App Password for `SMTP_PASS`; do not use your regular Gmail password. For another SMTP provider, set its host, port, and TLS mode instead. `SMTP_SECURE=true` is typically used with port 465; port 587 typically uses `SMTP_SECURE=false`. The sender address in `EMAIL_FROM` must be allowed by your SMTP provider. For hosted deployments, add these values to the server's environment settings rather than the client or source control. Legacy Gmail configuration with `EMAIL_USER` and `EMAIL_PASS` is also supported.
+
+Invitation links contain a one-time token. The recipient can sign in or create a Co-Mind account with any email address; accepting the link grants that account the invited role on the note.
+
+For production, set `CLIENT_URL` and `CLIENT_ORIGINS` to the deployed frontend's HTTPS origin. Set `PORT` to the port provided by the hosting platform. The client build needs `VITE_BACKEND_API` set to the deployed backend's HTTPS origin.
 
 ### **Generate JWT_SECRET**
 ```bash
@@ -67,6 +83,7 @@ npm install
 - `bcryptjs` - Password hashing
 - `dotenv` - Environment variables
 - `morgan` - Request logging
+- `nodemailer` - SMTP email delivery
 
 ---
 

@@ -16,7 +16,7 @@ import {
   Users,
 } from 'lucide-react'
 import { useAuth } from '../../contexts/AuthContext'
-import api from '../../services/api'
+import api, { getBackendUrl } from '../../services/api'
 import NotFound from '../NotFound/NotFound' // ✅ Pull in aesthetic error view
 import { ToastContainer } from '../../components/Toast'
 import { useToast } from '../../hooks/useToast'
@@ -43,6 +43,11 @@ const normalizeActionItems = (actionItems = []) => {
     })
     .filter(Boolean)
 }
+
+const getShareUrl = (shareId) => new URL(
+  `/shared/${encodeURIComponent(shareId)}`,
+  window.location.origin
+).toString()
 
 const NoteEditor = () => {
   const { id } = useParams()
@@ -126,9 +131,7 @@ const NoteEditor = () => {
   useEffect(() => {
     if (!id || isInitialLoading || !noteRef.current || !token || !user?.email) return
 
-    const SOCKET_URL = import.meta.env.VITE_BACKEND_API || 'http://localhost:8000';
-
-    const socket = io(SOCKET_URL);
+    const socket = io(getBackendUrl())
     socketRef.current = socket
 
     socket.emit('join-note', {
@@ -364,7 +367,7 @@ const NoteEditor = () => {
 
   const copyShareLink = useCallback(async () => {
     if (!noteRef.current?.shareId) return
-    const url = `http://localhost:5173/shared/${noteRef.current.shareId}`
+    const url = getShareUrl(noteRef.current.shareId)
     try {
       await navigator.clipboard.writeText(url)
       setCopied(true)
@@ -443,7 +446,7 @@ const NoteEditor = () => {
         setInviteMessage(msg)
       } else {
         const providerId = res?.emailDeliveryId ? ` (id: ${res.emailDeliveryId})` : ''
-        showSuccess(`✅ Successfully invited ${email} as ${inviteRole}!${providerId}`)
+        showSuccess(`✅ Invitation sent to ${email} as ${inviteRole}. They can accept with any Co-Mind account.${providerId}`)
         setInviteMessage('Invitation sent')
       }
     } catch (error) {
@@ -600,7 +603,7 @@ const NoteEditor = () => {
             <div className="space-y-2">
               <input
                 readOnly
-                value={`http://localhost:5173/shared/${note.shareId || ''}`}
+                value={getShareUrl(note.shareId || '')}
                 className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600"
               />
               <button

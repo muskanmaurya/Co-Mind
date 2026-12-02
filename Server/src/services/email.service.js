@@ -1,70 +1,184 @@
-import nodemailer from 'nodemailer';
+import nodemailer from 'nodemailer'
 
-export const sendInviteEmail = async ({ to, noteTitle, ownerName, inviteLink, role }) => {
-  const transporter = nodemailer.createTransport({
-    service: 'gmail',
-    auth: {
-      user: process.env.EMAIL_USER,
-      pass: process.env.EMAIL_PASS,
-    },
-  });
+const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (character) => ({
+  '&': '&amp;',
+  '<': '&lt;',
+  '>': '&gt;',
+  '"': '&quot;',
+  "'": '&#39;',
+})[character])
 
-  const mailOptions = {
-    from: `"Co-Mind Workspace" <${process.env.EMAIL_USER}>`,
-    to,
-    subject: `✨ Workspace Invite: Collaborate on "${noteTitle}"`,
-    html: `
-      <!DOCTYPE html>
-      <html>
-      <head>
-        <meta charset="utf-8">
-        <style>
-          body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #f8fafc; margin: 0; padding: 0; }
-          .email-wrapper { max-width: 600px; margin: 40px auto; background: #ffffff; border-radius: 12px; overflow: hidden; border: 1px solid #e2e8f0; box-shadow: 0 4px 6px rgba(0, 0, 0, 0.05); }
-          .email-header { background: #0f172a; color: #ffffff; padding: 24px 32px; text-align: left; }
-          .email-header h1 { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -0.5px; }
-          .email-body { padding: 32px; color: #334155; line-height: 1.6; }
-          .note-card { background: #f1f5f9; border-left: 4px solid #0284c7; padding: 16px; border-radius: 0 8px 8px 0; margin: 20px 0; }
-          .note-title { font-weight: 600; color: #0f172a; font-size: 16px; margin: 0 0 4px 0; }
-          .role-badge { display: inline-block; background: #e0f2fe; color: #0369a1; padding: 2px 8px; border-radius: 12px; font-size: 12px; font-weight: 600; text-transform: uppercase; }
-          .cta-container { text-align: center; margin: 32px 0 16px 0; }
-          .cta-button { background-color: #0284c7; color: #ffffff !important; padding: 12px 28px; border-radius: 8px; text-decoration: none; font-weight: 600; font-size: 15px; display: inline-block; box-shadow: 0 2px 4px rgba(2, 132, 199, 0.2); }
-          .email-footer { padding: 20px 32px; background: #f8fafc; text-align: center; font-size: 12px; color: #94a3b8; border-top: 1px solid #e2e8f0; }
-        </style>
-      </head>
-      <body>
-        <div class="email-wrapper">
-          <div class="email-header">
-            <h1>Co-Mind Workspace</h1>
-          </div>
-          <div class="email-body">
-            <p>Hi there,</p>
-            <p><strong>${ownerName || 'A teammate'}</strong> has invited you to collaborate on a shared workspace document on Co-Mind.</p>
-            
-            <div class="note-card">
-              <p class="note-title">📄 ${noteTitle}</p>
-              <p style="margin: 0; font-size: 14px; color: #64748b;">Assigned Role: <span class="role-badge">${role || 'Editor'}</span></p>
-            </div>
+export const createEmailTransport = () => {
+  const host = String(process.env.SMTP_HOST || '').trim()
+  const user = String(process.env.SMTP_USER || process.env.EMAIL_USER || '').trim()
+  const pass = process.env.SMTP_PASS || process.env.EMAIL_PASS || ''
 
-            <p>Click the button below to accept your invitation, sign in, and jump right into the live editing environment:</p>
+  if (Boolean(user) !== Boolean(pass)) {
+    throw new Error('SMTP authentication requires both SMTP_USER and SMTP_PASS.')
+  }
 
-            <div class="cta-container">
-              <a href="${inviteLink}" target="_blank" class="cta-button">Accept Invitation & Join</a>
-            </div>
+  if (host) {
+    const port = Number(process.env.SMTP_PORT || 587)
+    if (!Number.isInteger(port) || port < 1 || port > 65535) {
+      throw new Error('SMTP_PORT must be a valid port number between 1 and 65535.')
+    }
 
-            <p style="font-size: 13px; color: #64748b; margin-top: 24px; word-break: break-all;">
-              Or copy and paste this link into your browser:<br>
-              <a href="${inviteLink}" style="color: #0284c7;">${inviteLink}</a>
-            </p>
-          </div>
-          <div class="email-footer">
-            <p>&copy; ${new Date().getFullYear()} Co-Mind AI Workspace. All rights reserved.</p>
-          </div>
-        </div>
-      </body>
-      </html>
-    `,
-  };
+    const secureValue = String(process.env.SMTP_SECURE || '').trim().toLowerCase()
+    let secure = port === 465
+    if (secureValue) {
+      if (['true', '1', 'yes'].includes(secureValue)) {
+        secure = true
+      } else if (['false', '0', 'no'].includes(secureValue)) {
+        secure = false
+      } else {
+        throw new Error('SMTP_SECURE must be true or false.')
+      }
+    }
 
-  return transporter.sendMail(mailOptions);
-};
+    return nodemailer.createTransport({
+      host,
+      port,
+      secure,
+      ...(user ? { auth: { user, pass } } : {}),
+      connectionTimeout: 15000,
+      greetingTimeout: 10000,
+      socketTimeout: 20000,
+    })
+  }
+
+  if (!user || !pass) {
+    throw new Error(
+      'Email is not configured. Set SMTP_HOST, SMTP_USER, and SMTP_PASS, or use EMAIL_USER and EMAIL_PASS for Gmail.'
+    )
+  }
+
+  return nodemailer.createTransport({
+    service: process.env.EMAIL_SERVICE || 'gmail',
+    auth: { user, pass },
+    connectionTimeout: 15000,
+    greetingTimeout: 10000,
+    socketTimeout: 20000,
+  })
+}
+
+export const buildInvitationContent = ({ invitedEmail, noteTitle, inviterName, invitationLink, role }) => {
+  const safeInviterName = escapeHtml(inviterName || 'A Co-Mind user')
+  const safeNoteTitle = escapeHtml(noteTitle || 'Untitled note')
+  const safeInvitationLink = escapeHtml(invitationLink)
+  const roleLabel = role === 'viewer' ? 'Viewer (read-only access)' : 'Editor (can make changes)'
+  const subject = `${inviterName || 'A Co-Mind user'} invited you to collaborate on "${noteTitle || 'Untitled note'}"`
+    .replace(/[\r\n]+/g, ' ')
+    .trim()
+
+  const text = [
+    `${inviterName || 'A Co-Mind user'} invited you to collaborate on "${noteTitle || 'Untitled note'}" in Co-Mind.`,
+    '',
+    `Your role: ${roleLabel}`,
+    `Open your invitation: ${invitationLink}`,
+    '',
+    'You can accept this invitation with any Co-Mind account.',
+    'This invitation expires in 30 days.',
+  ].join('\n')
+
+  const html = `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Co-Mind collaboration invitation</title>
+  </head>
+  <body style="margin:0;padding:0;background-color:#f1f5f9;font-family:Arial,Helvetica,sans-serif;color:#1e293b;">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#f1f5f9;">
+      <tr>
+        <td align="center" style="padding:32px 16px;">
+          <table role="presentation" width="600" cellspacing="0" cellpadding="0" style="width:100%;max-width:600px;background-color:#ffffff;border:1px solid #e2e8f0;border-radius:12px;overflow:hidden;">
+            <tr>
+              <td style="padding:28px 32px;background-color:#0f172a;color:#ffffff;">
+                <p style="margin:0 0 8px;font-size:13px;font-weight:bold;letter-spacing:1px;text-transform:uppercase;color:#7dd3fc;">Co-Mind Workspace</p>
+                <h1 style="margin:0;font-size:25px;line-height:1.3;">You are invited to collaborate</h1>
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:30px 32px;">
+                <p style="margin:0 0 20px;font-size:16px;line-height:1.6;">
+                  <strong>${safeInviterName}</strong> invited you to collaborate on a note.
+                </p>
+                <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:0 0 24px;background-color:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;">
+                  <tr>
+                    <td style="padding:18px 20px;">
+                      <p style="margin:0 0 6px;font-size:11px;font-weight:bold;letter-spacing:.8px;text-transform:uppercase;color:#64748b;">Note</p>
+                      <p style="margin:0 0 16px;font-size:17px;font-weight:bold;line-height:1.4;color:#0f172a;">${safeNoteTitle}</p>
+                      <p style="margin:0 0 6px;font-size:11px;font-weight:bold;letter-spacing:.8px;text-transform:uppercase;color:#64748b;">Your access</p>
+                      <p style="margin:0;font-size:14px;line-height:1.5;color:#334155;">${roleLabel}</p>
+                    </td>
+                  </tr>
+                </table>
+                <table role="presentation" cellspacing="0" cellpadding="0" style="margin:0 0 22px;">
+                  <tr>
+                    <td style="border-radius:7px;background-color:#0284c7;">
+                      <a href="${safeInvitationLink}" style="display:inline-block;padding:13px 22px;color:#ffffff;text-decoration:none;font-size:15px;font-weight:bold;">Open invitation</a>
+                    </td>
+                  </tr>
+                </table>
+                <p style="margin:0 0 8px;font-size:13px;line-height:1.6;color:#64748b;">
+                  If the button doesn't work, copy and paste this link into your browser:
+                </p>
+                <p style="margin:0 0 20px;font-size:13px;line-height:1.6;word-break:break-all;">
+                  <a href="${safeInvitationLink}" style="color:#0369a1;">${safeInvitationLink}</a>
+                </p>
+                <p style="margin:0;font-size:12px;line-height:1.6;color:#64748b;">
+                  You can accept this invitation with any Co-Mind account. This invitation expires in 30 days.
+                </p>
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:16px 32px;background-color:#f8fafc;border-top:1px solid #e2e8f0;">
+                <p style="margin:0;font-size:12px;color:#94a3b8;">Co-Mind - AI-powered notes and collaboration</p>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>`
+
+  return { invitedEmail, subject, text, html }
+}
+
+export const sendInvitationEmail = async (
+  invitedEmail,
+  noteTitle,
+  inviterName,
+  invitationLink,
+  role = 'editor'
+) => {
+  const transporter = createEmailTransport()
+  const smtpUser = String(process.env.SMTP_USER || process.env.EMAIL_USER || '').trim()
+  const from = String(process.env.EMAIL_FROM || '').trim()
+    || (smtpUser ? `"Co-Mind Workspace" <${smtpUser}>` : '')
+
+  if (!from) {
+    throw new Error('EMAIL_FROM is required when SMTP authentication is not configured.')
+  }
+
+  const email = buildInvitationContent({
+    invitedEmail,
+    noteTitle,
+    inviterName,
+    invitationLink,
+    role,
+  })
+
+  const replyTo = String(process.env.EMAIL_REPLY_TO || '').trim()
+  return transporter.sendMail({
+    from,
+    to: email.invitedEmail,
+    subject: email.subject,
+    text: email.text,
+    html: email.html,
+    ...(replyTo ? { replyTo } : {}),
+  })
+}
+
+export default { sendInvitationEmail }

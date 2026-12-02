@@ -33,6 +33,16 @@ const invitationSchema = new mongoose.Schema(
       unique: true,
       sparse: true,
     },
+    acceptedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+    },
+    acceptedEmail: {
+      type: String,
+      lowercase: true,
+      trim: true,
+    },
+    acceptedAt: Date,
     expiresAt: {
       type: Date,
       default: () => new Date(Date.now() + 30 * 24 * 60 * 60 * 1000), // 30 days

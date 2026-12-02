@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { Search, Plus, ChevronDown, UserCircle2, Lock, Globe, LayoutDashboard, LogOut } from 'lucide-react'
@@ -14,8 +14,10 @@ const NotesList = () => {
   const [loading, setLoading] = useState(true)
   const [insightsLoading, setInsightsLoading] = useState(true)
   const navigate = useNavigate()
+  const notesTokenRef = useRef(null)
+  const insightsTokenRef = useRef(null)
 
-  const load = async () => {
+  const load = useCallback(async () => {
     setLoading(true)
     try {
       const res = await api.notes.list(token)
@@ -27,11 +29,18 @@ const NotesList = () => {
     } finally {
       setLoading(false)
     }
-  }
-
-  useEffect(()=>{ load() }, [token])
+  }, [token, logout])
 
   useEffect(() => {
+    if (!token || notesTokenRef.current === token) return
+    notesTokenRef.current = token
+    load()
+  }, [token, load])
+
+  useEffect(() => {
+    if (!token || insightsTokenRef.current === token) return
+    insightsTokenRef.current = token
+
     const loadInsights = async () => {
       setInsightsLoading(true)
       try {
@@ -44,7 +53,7 @@ const NotesList = () => {
       }
     }
 
-    if (token) loadInsights()
+    loadInsights()
   }, [token])
 
   const createNew = async () => {

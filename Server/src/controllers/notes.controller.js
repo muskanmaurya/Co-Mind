@@ -1,7 +1,7 @@
-import { randomUUID } from 'crypto';
+import { createHash, randomBytes, randomUUID } from 'crypto';
 import noteModel from '../models/notes.model.js';
 import invitationModel from '../models/invitation.model.js';
-import { sendInviteEmail } from '../services/email.service.js';
+import { sendInvitationEmail } from '../services/email.service.js';
 
 /**
  * Verify note ownership helper
@@ -513,6 +513,102 @@ export const generateSummary = async (req, res) => {
   }
 };
 
+export const acceptInvitation = async (req, res) => {
+  let claimedInvitation;
+
+  try {
+    const { inviteToken } = req.body || {};
+    if (typeof inviteToken !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(inviteToken)) {
+      return res.status(400).json({ message: 'A valid invitation link is required.' });
+    }
+
+    const tokenHash = createHash('sha256').update(inviteToken).digest('hex');
+    const now = new Date();
+    const invitation = await invitationModel.findOne({ invitationToken: tokenHash });
+
+    if (
+      !invitation ||
+      !['pending', 'accepted'].includes(invitation.status) ||
+      (invitation.status === 'pending' && invitation.expiresAt <= now)
+    ) {
+      return res.status(400).json({ message: 'This invitation is invalid, expired, or already used.' });
+    }
+
+    if (
+      invitation.status === 'accepted' &&
+      String(invitation.acceptedBy || '') !== String(req.user.id)
+    ) {
+      return res.status(409).json({ message: 'This invitation has already been accepted.' });
+    }
+
+    const note = await noteModel.findById(invitation.noteId);
+    if (!note) {
+      return res.status(404).json({ message: 'The invited note no longer exists.' });
+    }
+
+    const userEmail = normalizeEmail(req.user.email);
+    if (invitation.status === 'pending') {
+      claimedInvitation = await invitationModel.findOneAndUpdate(
+        {
+          _id: invitation._id,
+          invitationToken: tokenHash,
+          status: 'pending',
+          expiresAt: { $gt: now },
+        },
+        {
+          $set: {
+            status: 'accepted',
+            acceptedBy: req.user.id,
+            acceptedEmail: userEmail,
+            acceptedAt: now,
+          },
+        },
+        { new: true }
+      );
+
+      if (!claimedInvitation) {
+        return res.status(409).json({ message: 'This invitation has already been accepted.' });
+      }
+    }
+
+    try {
+      if (!verifyOwnership(note, req.user.id)) {
+        const existingCollaborator = getCollaboratorRecord(note, userEmail);
+        if (existingCollaborator) {
+          existingCollaborator.role = invitation.role;
+        } else {
+          note.collaborators.push({ email: userEmail, role: invitation.role });
+        }
+        await note.save();
+      }
+    } catch (saveError) {
+      if (claimedInvitation) {
+        try {
+          await invitationModel.updateOne(
+            { _id: claimedInvitation._id, acceptedBy: req.user.id },
+            {
+              $set: { status: 'pending' },
+              $unset: { acceptedBy: 1, acceptedEmail: 1, acceptedAt: 1 },
+            }
+          );
+        } catch (rollbackError) {
+          console.error('Failed to restore invitation after note update error:', rollbackError);
+        }
+      }
+      throw saveError;
+    }
+
+    const updatedNote = await noteModel.findById(invitation.noteId);
+    return res.status(200).json({
+      message: 'Invitation accepted successfully.',
+      note: updatedNote || note,
+    });
+  } catch (error) {
+    console.error('Accept invitation error:', error);
+    return res.status(500).json({ message: 'Failed to accept invitation.' });
+  }
+};
+
 export const inviteCollaborator = async (req, res) => {
   try {
     const { id } = req.params;
@@ -533,6 +629,22 @@ export const inviteCollaborator = async (req, res) => {
 
     if (!allowedRoles.includes(role)) {
       return res.status(400).json({ message: 'Role must be editor or viewer' });
+    }
+
+    const clientBaseUrl = process.env.CLIENT_URL
+      || (process.env.NODE_ENV === 'production' ? '' : 'http://localhost:5173');
+    if (!clientBaseUrl) {
+      return res.status(500).json({ message: 'CLIENT_URL must be configured for invitation links.' });
+    }
+
+    let invitationUrl;
+    try {
+      invitationUrl = new URL(clientBaseUrl);
+    } catch {
+      return res.status(500).json({ message: 'CLIENT_URL must be a valid absolute URL.' });
+    }
+    if (!['http:', 'https:'].includes(invitationUrl.protocol)) {
+      return res.status(500).json({ message: 'CLIENT_URL must use HTTP or HTTPS.' });
     }
 
     const note = await noteModel.findById(id);
@@ -557,47 +669,52 @@ export const inviteCollaborator = async (req, res) => {
     await note.save();
 
     // Create or update invitation record
-    const invitationToken = randomUUID();
+    const inviteToken = randomBytes(32).toString('base64url');
+    const invitationToken = createHash('sha256').update(inviteToken).digest('hex');
     try {
       await invitationModel.findOneAndUpdate(
         { noteId: id, invitedEmail: normalizedEmail },
         {
-          noteId: id,
-          invitedEmail: normalizedEmail,
-          invitedBy: ownerId,
-          role,
-          status: 'pending',
-          invitationToken,
-          expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+          $set: {
+            noteId: id,
+            invitedEmail: normalizedEmail,
+            invitedBy: ownerId,
+            role,
+            status: 'pending',
+            invitationToken,
+            expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+          },
+          $unset: {
+            acceptedBy: 1,
+            acceptedEmail: 1,
+            acceptedAt: 1,
+          },
         },
         { upsert: true, new: true }
       );
 
       // Send invitation email
-      const invitationLink = `${process.env.CLIENT_URL || 'http://localhost:5173/signup'}?invitedFor=${note.title.replace(/\s+/g, '+')}&inviteEmail=${normalizedEmail}`;
-      const emailResult = await sendInviteEmail({
-        to: normalizedEmail,
-        noteTitle: note.title,
-        ownerName: ownerName,
-        inviteLink: invitationLink,
-        role: role
-    });
-
-      // const emailResult = await sendInviteEmail({
-      //   to: email,
-      //   inviteLink: inviteUrl,
-      //   noteTitle: note.title,
-      // })
-
-      
+      const clientPath = invitationUrl.pathname.replace(/\/+$/, '');
+      invitationUrl.pathname = clientPath.endsWith('/signup')
+        ? clientPath
+        : `${clientPath}/signup`;
+      invitationUrl.searchParams.set('inviteToken', inviteToken);
+      const invitationLink = invitationUrl.toString();
+      const emailResult = await sendInvitationEmail(
+        normalizedEmail,
+        note.title,
+        ownerName,
+        invitationLink,
+        role
+      );
 
       console.log(`✉️ Invitation email sent to ${normalizedEmail} for note: ${note.title}`);
 
       return res.status(200).json({
-        message: 'Invitation email sent successfully! Collaborator will gain access upon signing up or logging in.',
+        message: 'Invitation email sent successfully. The recipient can accept it with any Co-Mind account.',
         note,
         emailSent: true,
-        emailDeliveryId: emailResult?.data?.id || emailResult?.id || null,
+        emailDeliveryId: emailResult?.messageId || null,
       });
     } catch (emailError) {
       console.error('Email send failed but collaborator was added:', emailError);

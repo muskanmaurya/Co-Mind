@@ -1,8 +1,6 @@
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import userModel from '../models/user.model.js';
-import invitationModel from '../models/invitation.model.js';
-import noteModel from '../models/notes.model.js';
 
 /**
  * Basic email validator using regex
@@ -80,38 +78,6 @@ export const registerController = async (req, res) => {
     if (!token) {
       console.error('JWT_SECRET missing');
       return res.status(500).json({ message: 'Server misconfiguration: JWT_SECRET not set' });
-    }
-
-    // Auto-accept pending invitations for this email
-    try {
-      const pendingInvitations = await invitationModel.find({
-        invitedEmail: newUser.email.toLowerCase().trim(),
-        status: 'pending',
-      });
-
-      for (const invitation of pendingInvitations) {
-        const note = await noteModel.findById(invitation.noteId);
-        if (note) {
-          const existingCollab = (note.collaborators || []).findIndex(
-            (c) => c.email.toLowerCase().trim() === newUser.email.toLowerCase().trim()
-          );
-
-          if (existingCollab === -1) {
-            note.collaborators.push({
-              email: newUser.email.toLowerCase().trim(),
-              role: invitation.role,
-            });
-            await note.save();
-          }
-
-          await invitationModel.updateOne(
-            { _id: invitation._id },
-            { status: 'accepted', updatedAt: new Date() }
-          );
-        }
-      }
-    } catch (inviteError) {
-      console.error('Error processing pending invitations:', inviteError);
     }
 
     // Return success response (exclude password)

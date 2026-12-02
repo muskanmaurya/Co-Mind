@@ -48,8 +48,8 @@ Required environment variables (Server/.env):
 - `MONGO_URI` — MongoDB connection string
 - `JWT_SECRET` — strong secret for signing tokens
 - `CLIENT_ORIGINS` — comma-separated frontend origins (e.g. `http://localhost:5173`)
-- `RESEND_API_KEY` — Resend API key (optional for email invites)
-- `RESEND_EMAIL_ADDRESS` — sender email (must be a verified domain/email in Resend for production delivery)
+- `CLIENT_URL` — frontend origin used in email invitation links
+- `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `EMAIL_FROM` — Nodemailer SMTP settings for invites
 - `GEMINI_API_KEY` — optional for AI features
 
 Start server (choose whichever script your project uses):
@@ -72,8 +72,8 @@ npm install
 npm run dev
 ```
 
-2. Configure client environment (optional):
-- `Client/.env` or Vite envs: `VITE_API_BASE` (defaults to `http://localhost:8000`)
+2. Configure client environment:
+- `VITE_BACKEND_API` — backend origin (local development defaults to `http://localhost:8000`; set the deployed HTTPS backend URL in the frontend host's build environment)
 
 Open the app at the Vite URL (usually `http://localhost:5173`).
 
@@ -108,25 +108,18 @@ curl -X POST http://localhost:8000/notes/<NOTE_ID>/invite \
 
 ---
 
-**Resend / Email delivery notes**
+**Production URL configuration**
 
-- During initial testing Resend may be in sandbox mode and will only allow sending emails to verified addresses. If invites fail with a message like:
-
-  "You can only send testing emails to your own email address... verify a domain at resend.com/domains"
-
-  then perform these steps:
-  1. Verify a domain in the Resend dashboard.
-  2. Add the DNS records Resend provides and wait for verification.
-  3. Set `RESEND_EMAIL_ADDRESS` in `Server/.env` to an address on the verified domain (e.g. `invites@yourdomain.com`).
-  4. Restart your backend and retry sending invites.
-
-- The application will persist an `invitation` record even if email delivery fails; however, Resend will reject sends to arbitrary recipients until the domain/sender are verified.
+- Set `VITE_BACKEND_API` in the frontend host to the deployed backend HTTPS origin. Socket.IO uses the same backend URL.
+- Set `CLIENT_URL` and `CLIENT_ORIGINS` in the backend host to the deployed frontend HTTPS origin.
+- Shared-note links use the current frontend origin. Invitation emails use `CLIENT_URL`.
+- Keep environment files and credentials out of source control; use hosting-provider environment settings for production.
 
 ---
 
 **Troubleshooting**
 
-- "Failed to fetch" on auth calls: confirm the server is running on the expected port, `VITE_API_BASE` is correct, and `CLIENT_ORIGINS` contains your Vite origin (e.g. `http://localhost:5173`).
+- "Failed to fetch" on auth calls: confirm the server is running on the expected port, `VITE_BACKEND_API` is correct, and `CLIENT_ORIGINS` contains your frontend origin.
 - If you see `JWT_SECRET missing` in server logs, set `JWT_SECRET` in `Server/.env`.
 
 **Testing**

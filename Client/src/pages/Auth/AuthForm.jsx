@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { useEffect, useRef, useState } from 'react'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { CircleUserRound, Mail, Lock, User } from 'lucide-react'
 import { useAuth } from '../../contexts/AuthContext'
+import api from '../../services/api'
 
 const AuthForm = ({ mode='login' }) => {
   const [name, setName] = useState('')
@@ -11,16 +12,39 @@ const AuthForm = ({ mode='login' }) => {
   const [remember, setRemember] = useState(true)
   const [error, setError] = useState(null)
   const [loading, setLoading] = useState(false)
+  const [joiningInvitation, setJoiningInvitation] = useState(false)
   const [notice, setNotice] = useState(null)
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
+  const inviteToken = searchParams.get('inviteToken')
+  const [inviteAttempt, setInviteAttempt] = useState(0)
+  const inviteRequestRef = useRef(null)
   const authContext = useAuth()
   const login = authContext?.login
   const signup = authContext?.signup
   const token = authContext?.token
 
   useEffect(() => {
-    if (token) navigate('/dashboard')
-  }, [token, navigate])
+    if (!token) return
+    if (!inviteToken) {
+      navigate('/dashboard')
+      return
+    }
+    if (inviteRequestRef.current === inviteToken) return
+
+    inviteRequestRef.current = inviteToken
+    setJoiningInvitation(true)
+    api.notes.acceptInvitation(inviteToken, token)
+      .then((res) => {
+        if (!res?.note?._id) throw new Error('The invitation did not return a workspace.')
+        navigate(`/workspace/${res.note._id}`, { replace: true })
+      })
+      .catch((err) => {
+        inviteRequestRef.current = null
+        setError(err.body?.message || err.message || 'Unable to accept this invitation.')
+      })
+      .finally(() => setJoiningInvitation(false))
+  }, [token, inviteToken, inviteAttempt, navigate])
 
   const handleSubmit = async (e) => {
     e.preventDefault()
@@ -33,7 +57,7 @@ const AuthForm = ({ mode='login' }) => {
     try {
       if (mode === 'signup') await signup({ name, email, password })
       else await login({ email, password })
-      navigate('/dashboard')
+      if (!inviteToken) navigate('/dashboard')
     } catch (err) {
       setError(err.body?.message || err.message || 'Unable to connect to the server. Please try again.')
     } finally {
@@ -45,6 +69,10 @@ const AuthForm = ({ mode='login' }) => {
   const subtitle = mode === 'signup'
     ? 'Start collaborating with your AI-powered workspace'
     : 'Enter your email and password to access your account'
+  const alternateAuthPath = mode === 'signup' ? '/login' : '/signup'
+  const authSwitchPath = inviteToken
+    ? `${alternateAuthPath}?${new URLSearchParams({ inviteToken }).toString()}`
+    : alternateAuthPath
 
   const showNotice = (message) => {
     setNotice(message)
@@ -91,6 +119,12 @@ const AuthForm = ({ mode='login' }) => {
           {notice && (
             <div className="mt-4 rounded-xl border border-sky-200 bg-sky-50/90 px-3 py-2 text-xs font-medium text-sky-700">
               {notice}
+            </div>
+          )}
+
+          {inviteToken && (
+            <div className="mt-4 rounded-xl border border-sky-200 bg-sky-50/90 px-3 py-2 text-xs font-medium text-sky-700">
+              You have a workspace invitation. Sign in or create an account with any email to join.
             </div>
           )}
 
@@ -163,21 +197,37 @@ const AuthForm = ({ mode='login' }) => {
 
             <motion.button
               whileTap={{ scale: 0.98 }}
-              disabled={loading}
+              disabled={loading || joiningInvitation}
               type="submit"
               className="w-full rounded-xl bg-slate-950 py-3 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:opacity-70"
             >
-              {loading ? 'Please wait...' : mode === 'signup' ? 'Sign Up' : 'Sign In'}
+              {joiningInvitation ? 'Joining workspace...' : loading ? 'Please wait...' : mode === 'signup' ? 'Sign Up' : 'Sign In'}
             </motion.button>
 
           </form>
 
-          {error && <p className="mt-4 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-600">{error}</p>}
+          {error && (
+            <div className="mt-4 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-600">
+              <p>{error}</p>
+              {token && inviteToken && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setError(null)
+                    setInviteAttempt((attempt) => attempt + 1)
+                  }}
+                  className="mt-2 font-semibold underline"
+                >
+                  Try accepting the invitation again
+                </button>
+              )}
+            </div>
+          )}
 
           <p className="mt-6 text-center text-sm text-slate-500">
             {mode === 'signup' ? 'Already have an account?' : "Don't have an account?"}{' '}
             <Link
-              to={mode === 'signup' ? '/login' : '/signup'}
+              to={authSwitchPath}
               className="font-semibold text-slate-900 hover:text-sky-700"
             >
               {mode === 'signup' ? 'Sign in' : 'Sign up'}
