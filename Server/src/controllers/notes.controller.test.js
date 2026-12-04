@@ -45,7 +45,9 @@ const mockInvitationModels = (invitation, note) => {
 
 test('builds invitation links with the production frontend URL', () => {
   const originalNodeEnv = process.env.NODE_ENV
+  const originalRender = process.env.RENDER
   process.env.NODE_ENV = 'production'
+  delete process.env.RENDER
 
   try {
     const url = new URL(buildInvitationLink('test-token', 'https://co-mind-one.vercel.app'))
@@ -55,21 +57,45 @@ test('builds invitation links with the production frontend URL', () => {
   } finally {
     if (originalNodeEnv === undefined) delete process.env.NODE_ENV
     else process.env.NODE_ENV = originalNodeEnv
+    if (originalRender === undefined) delete process.env.RENDER
+    else process.env.RENDER = originalRender
   }
 })
 
-test('rejects localhost invitation links in production', () => {
+test('never creates localhost invitation links from Render production', () => {
   const originalNodeEnv = process.env.NODE_ENV
+  const originalRender = process.env.RENDER
   process.env.NODE_ENV = 'production'
+  process.env.RENDER = 'true'
 
   try {
-    assert.throws(
-      () => buildInvitationLink('test-token', 'http://localhost:5173'),
-      /public HTTPS frontend URL/
-    )
+    const url = new URL(buildInvitationLink('test-token', 'http://localhost:5173'))
+    assert.equal(url.origin, 'https://co-mind-one.vercel.app')
+    assert.equal(url.pathname, '/signup')
+    assert.equal(url.searchParams.get('inviteToken'), 'test-token')
   } finally {
     if (originalNodeEnv === undefined) delete process.env.NODE_ENV
     else process.env.NODE_ENV = originalNodeEnv
+    if (originalRender === undefined) delete process.env.RENDER
+    else process.env.RENDER = originalRender
+  }
+})
+
+test('defaults production invitation links to the deployed frontend when CLIENT_URL is missing', () => {
+  const originalNodeEnv = process.env.NODE_ENV
+  const originalRender = process.env.RENDER
+  process.env.NODE_ENV = 'production'
+  process.env.RENDER = 'true'
+
+  try {
+    const url = new URL(buildInvitationLink('test-token', ''))
+    assert.equal(url.origin, 'https://co-mind-one.vercel.app')
+    assert.equal(url.pathname, '/signup')
+  } finally {
+    if (originalNodeEnv === undefined) delete process.env.NODE_ENV
+    else process.env.NODE_ENV = originalNodeEnv
+    if (originalRender === undefined) delete process.env.RENDER
+    else process.env.RENDER = originalRender
   }
 })
 

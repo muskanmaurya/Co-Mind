@@ -17,21 +17,23 @@ const verifyOwnership = (note, userId) => {
 
 const normalizeEmail = (email = '') => String(email).toLowerCase().trim();
 
-export const buildInvitationLink = (inviteToken, clientUrl = process.env.CLIENT_URL) => {
-  const isProduction = process.env.NODE_ENV === 'production';
-  const frontendUrl = clientUrl || (isProduction ? '' : 'http://localhost:5173');
+const productionFrontendUrl = 'https://co-mind-one.vercel.app';
 
-  if (!frontendUrl) {
-    throw new Error('CLIENT_URL must be set to the deployed frontend URL in production.');
+export const buildInvitationLink = (inviteToken, clientUrl = process.env.CLIENT_URL) => {
+  const isProduction = process.env.NODE_ENV === 'production' || process.env.RENDER === 'true';
+  let invitationUrl;
+
+  try {
+    invitationUrl = new URL(clientUrl || (isProduction ? productionFrontendUrl : 'http://localhost:5173'));
+  } catch {
+    if (!isProduction) throw new Error('CLIENT_URL must be a valid frontend URL.');
+    invitationUrl = new URL(productionFrontendUrl);
   }
 
-  const invitationUrl = new URL(frontendUrl);
-  if (
-    isProduction &&
-    (invitationUrl.protocol !== 'https:' ||
-      ['localhost', '127.0.0.1', '::1'].includes(invitationUrl.hostname))
-  ) {
-    throw new Error('CLIENT_URL must be a public HTTPS frontend URL in production.');
+  const isLocalhost = ['localhost', '127.0.0.1', '::1'].includes(invitationUrl.hostname);
+  if (isProduction && (invitationUrl.protocol !== 'https:' || isLocalhost)) {
+    console.warn('Invalid production CLIENT_URL; using the configured Co-Mind production frontend URL.');
+    invitationUrl = new URL(productionFrontendUrl);
   }
 
   const clientPath = invitationUrl.pathname.replace(/\/+$/, '');
