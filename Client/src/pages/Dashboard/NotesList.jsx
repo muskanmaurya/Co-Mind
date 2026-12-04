@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
-import { Search, Plus, ChevronDown, UserCircle2, Lock, Globe, LayoutDashboard, LogOut } from 'lucide-react'
+import { Search, Plus, ChevronDown, UserCircle2, Lock, Globe, LayoutDashboard, LogOut, Trash2 } from 'lucide-react'
 import { useAuth } from '../../contexts/AuthContext'
 import api from '../../services/api'
+import { ToastContainer } from '../../components/Toast'
+import { useToast } from '../../hooks/useToast'
 
 const NotesList = () => {
   const { token, logout, user } = useAuth()
@@ -13,6 +15,8 @@ const NotesList = () => {
   const [activeTag, setActiveTag] = useState('All')
   const [loading, setLoading] = useState(true)
   const [insightsLoading, setInsightsLoading] = useState(true)
+  const [deletingNoteId, setDeletingNoteId] = useState(null)
+  const { toasts, removeToast, showSuccess, showError } = useToast()
   const navigate = useNavigate()
   const notesTokenRef = useRef(null)
   const insightsTokenRef = useRef(null)
@@ -64,6 +68,27 @@ const NotesList = () => {
     } catch (err) { console.error(err) }
   }
 
+  const deleteNote = async (event, note) => {
+    event.preventDefault()
+    event.stopPropagation()
+
+    if (String(note.userId) !== String(user?._id)) return
+
+    const title = note.title || 'Untitled Note'
+    if (!window.confirm(`Permanently delete "${title}"? This cannot be undone.`)) return
+
+    setDeletingNoteId(note._id)
+    try {
+      await api.notes.remove(note._id, token)
+      setNotes((currentNotes) => currentNotes.filter((currentNote) => currentNote._id !== note._id))
+      showSuccess('Note deleted.')
+    } catch (error) {
+      showError(error.body?.message || error.message || 'Unable to delete this note.')
+    } finally {
+      setDeletingNoteId(null)
+    }
+  }
+
   const doSearch = async (e) => {
     e.preventDefault()
     if (!q) return load()
@@ -102,6 +127,7 @@ const NotesList = () => {
 
   return (
     <div className="mx-auto w-full max-w-7xl space-y-6">
+      <ToastContainer toasts={toasts} onRemove={removeToast} />
       <motion.header
         initial={{ opacity: 0, y: -10 }}
         animate={{ opacity: 1, y: 0 }}
@@ -221,9 +247,26 @@ const NotesList = () => {
               transition={{ delay: idx * 0.03 }}
               className="group rounded-2xl border border-white/40 bg-white/60 p-6 shadow-md transition-all duration-300 hover:-translate-y-1 hover:bg-white/80"
             >
-              <Link to={`/workspace/${note._id}`} className="space-y-4">
-                <div className="flex items-start justify-between gap-2">
+              <div className="flex items-start justify-between gap-2">
+                <Link to={`/workspace/${note._id}`} className="min-w-0 flex-1">
                   <h3 className="line-clamp-2 text-lg font-bold text-slate-900">{note.title || 'Untitled Note'}</h3>
+                </Link>
+                {String(note.userId) === String(user?._id) && (
+                  <button
+                    type="button"
+                    onClick={(event) => deleteNote(event, note)}
+                    disabled={deletingNoteId === note._id}
+                    className="rounded-lg p-2 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600 disabled:cursor-not-allowed disabled:opacity-50"
+                    title="Delete note"
+                    aria-label={`Delete ${note.title || 'Untitled Note'}`}
+                  >
+                    <Trash2 size={16} strokeWidth={1.75} />
+                  </button>
+                )}
+              </div>
+
+              <Link to={`/workspace/${note._id}`} className="mt-4 block space-y-4">
+                <div className="flex justify-end">
                   <span className="inline-flex items-center gap-1 text-xs text-slate-500">
                     {note.isPublic ? (
                       <><Globe size={12} strokeWidth={1.75} className="text-emerald-600" />Public</>

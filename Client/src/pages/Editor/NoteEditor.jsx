@@ -12,6 +12,7 @@ import {
   Tag,
   Archive,
   ArchiveRestore,
+  Trash2,
   UserPlus,
   Users,
 } from 'lucide-react'
@@ -65,6 +66,7 @@ const NoteEditor = () => {
   const [inviteEmail, setInviteEmail] = useState('')
   const [inviteRole, setInviteRole] = useState('editor')
   const [inviteLoading, setInviteLoading] = useState(false)
+  const [deletingNote, setDeletingNote] = useState(false)
   const [inviteMessage, setInviteMessage] = useState('')
   const [collabError, setCollabError] = useState('')
 
@@ -362,6 +364,24 @@ const NoteEditor = () => {
     }
   }, [accessRole, token])
 
+  const deleteCurrentNote = useCallback(async () => {
+    const currentNote = noteRef.current
+    if (accessRole !== 'owner' || !currentNote) return
+
+    const title = currentNote.title || 'Untitled Note'
+    if (!window.confirm(`Permanently delete "${title}"? This cannot be undone.`)) return
+
+    setDeletingNote(true)
+    try {
+      await api.notes.remove(currentNote._id, token)
+      navigate('/dashboard')
+    } catch (error) {
+      showError(error.body?.message || error.message || 'Unable to delete this note.')
+    } finally {
+      setDeletingNote(false)
+    }
+  }, [accessRole, navigate, showError, token])
+
   const copyShareLink = useCallback(async () => {
     if (!noteRef.current?.shareId) return
     const url = getShareUrl(noteRef.current.shareId)
@@ -500,6 +520,16 @@ const NoteEditor = () => {
               {note.isArchived ? <ArchiveRestore size={16} strokeWidth={1.75} /> : <Archive size={16} strokeWidth={1.75} />}
               {note.isArchived ? 'Restore' : 'Archive'}
             </button>
+            {accessRole === 'owner' && (
+              <button
+                onClick={deleteCurrentNote}
+                disabled={deletingNote}
+                className="inline-flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700 transition hover:bg-rose-100 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                <Trash2 size={16} strokeWidth={1.75} />
+                {deletingNote ? 'Deleting...' : 'Delete'}
+              </button>
+            )}
           </div>
 
           {canEdit && (
