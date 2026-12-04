@@ -17,6 +17,31 @@ const verifyOwnership = (note, userId) => {
 
 const normalizeEmail = (email = '') => String(email).toLowerCase().trim();
 
+export const buildInvitationLink = (inviteToken, clientUrl = process.env.CLIENT_URL) => {
+  const isProduction = process.env.NODE_ENV === 'production';
+  const frontendUrl = clientUrl || (isProduction ? '' : 'http://localhost:5173');
+
+  if (!frontendUrl) {
+    throw new Error('CLIENT_URL must be set to the deployed frontend URL in production.');
+  }
+
+  const invitationUrl = new URL(frontendUrl);
+  if (
+    isProduction &&
+    (invitationUrl.protocol !== 'https:' ||
+      ['localhost', '127.0.0.1', '::1'].includes(invitationUrl.hostname))
+  ) {
+    throw new Error('CLIENT_URL must be a public HTTPS frontend URL in production.');
+  }
+
+  const clientPath = invitationUrl.pathname.replace(/\/+$/, '');
+  invitationUrl.pathname = clientPath.endsWith('/signup')
+    ? clientPath
+    : `${clientPath}/signup`;
+  invitationUrl.searchParams.set('inviteToken', inviteToken);
+  return invitationUrl.toString();
+};
+
 const getCollaboratorRecord = (note, userEmail) => {
   const normalizedEmail = normalizeEmail(userEmail);
   if (!normalizedEmail || !Array.isArray(note?.collaborators)) return null;
@@ -678,13 +703,7 @@ export const inviteCollaborator = async (req, res) => {
       );
 
       // Send invitation email
-      const invitationUrl = new URL(process.env.CLIENT_URL || 'http://localhost:5173');
-      const clientPath = invitationUrl.pathname.replace(/\/+$/, '');
-      invitationUrl.pathname = clientPath.endsWith('/signup')
-        ? clientPath
-        : `${clientPath}/signup`;
-      invitationUrl.searchParams.set('inviteToken', inviteToken);
-      const invitationLink = invitationUrl.toString();
+      const invitationLink = buildInvitationLink(inviteToken);
       const emailResult = await sendInvitationEmail(
         normalizedEmail,
         note.title,

@@ -3,7 +3,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import test from 'node:test'
 import invitationModel from '../models/invitation.model.js'
 import noteModel from '../models/notes.model.js'
-import { acceptInvitation } from './notes.controller.js'
+import { acceptInvitation, buildInvitationLink } from './notes.controller.js'
 
 const makeResponse = () => ({
   statusCode: null,
@@ -42,6 +42,36 @@ const mockInvitationModels = (invitation, note) => {
     noteModel.findById = originalMethods.findNote
   }
 }
+
+test('builds invitation links with the production frontend URL', () => {
+  const originalNodeEnv = process.env.NODE_ENV
+  process.env.NODE_ENV = 'production'
+
+  try {
+    const url = new URL(buildInvitationLink('test-token', 'https://co-mind-one.vercel.app'))
+    assert.equal(url.origin, 'https://co-mind-one.vercel.app')
+    assert.equal(url.pathname, '/signup')
+    assert.equal(url.searchParams.get('inviteToken'), 'test-token')
+  } finally {
+    if (originalNodeEnv === undefined) delete process.env.NODE_ENV
+    else process.env.NODE_ENV = originalNodeEnv
+  }
+})
+
+test('rejects localhost invitation links in production', () => {
+  const originalNodeEnv = process.env.NODE_ENV
+  process.env.NODE_ENV = 'production'
+
+  try {
+    assert.throws(
+      () => buildInvitationLink('test-token', 'http://localhost:5173'),
+      /public HTTPS frontend URL/
+    )
+  } finally {
+    if (originalNodeEnv === undefined) delete process.env.NODE_ENV
+    else process.env.NODE_ENV = originalNodeEnv
+  }
+})
 
 test('accepts a link for an authenticated account with a different email', async () => {
   const inviteToken = randomBytes(32).toString('base64url')
