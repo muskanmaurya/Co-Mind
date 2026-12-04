@@ -18,7 +18,7 @@ const app = express();
 const httpServer = createServer(app);
 dotenv.config();
 
-const allowedOrigins = (process.env.CLIENT_ORIGINS || 'http://localhost:5173' || 'https://co-mind-one.vercel.app')
+const allowedOrigins = (process.env.CLIENT_ORIGINS || 'http://localhost:5173,https://co-mind-one.vercel.app')
     .split(',')
     .map(origin => origin.trim())
     .filter(Boolean);
