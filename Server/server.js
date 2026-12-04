@@ -29,7 +29,9 @@ app.use(cors({
         if (!origin || allowedOrigins.includes(origin)) {
             return callback(null, true);
         }
-        return callback(new Error('CORS blocked for this origin'));
+        const error = new Error('CORS blocked for this origin');
+        error.code = 'CORS_BLOCKED_ORIGIN';
+        return callback(error);
     },
     methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization'],
@@ -38,6 +40,12 @@ app.use(cors({
 
 app.use(express.json()); // Middleware to parse JSON bodies
 app.use(morgan('dev')); // Logging middleware for development
+app.use((error, req, res, next) => {
+    if (error.code === 'CORS_BLOCKED_ORIGIN') {
+        return res.status(403).json({ message: error.message });
+    }
+    return next(error);
+});
 
 const io = new Server(httpServer, {
     cors: {
