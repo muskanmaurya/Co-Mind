@@ -16,7 +16,7 @@ import {
   Users,
 } from 'lucide-react'
 import { useAuth } from '../../contexts/AuthContext'
-import api, { getBackendUrl } from '../../services/api'
+import api from '../../services/api'
 import NotFound from '../NotFound/NotFound' // ✅ Pull in aesthetic error view
 import { ToastContainer } from '../../components/Toast'
 import { useToast } from '../../hooks/useToast'
@@ -43,11 +43,6 @@ const normalizeActionItems = (actionItems = []) => {
     })
     .filter(Boolean)
 }
-
-const getShareUrl = (shareId) => new URL(
-  `/shared/${encodeURIComponent(shareId)}`,
-  window.location.origin
-).toString()
 
 const NoteEditor = () => {
   const { id } = useParams()
@@ -131,7 +126,7 @@ const NoteEditor = () => {
   useEffect(() => {
     if (!id || isInitialLoading || !noteRef.current || !token || !user?.email) return
 
-    const socket = io(getBackendUrl())
+    const socket = io('http://localhost:8000')
     socketRef.current = socket
 
     socket.emit('join-note', {
@@ -367,7 +362,7 @@ const NoteEditor = () => {
 
   const copyShareLink = useCallback(async () => {
     if (!noteRef.current?.shareId) return
-    const url = getShareUrl(noteRef.current.shareId)
+    const url = `http://localhost:5173/shared/${noteRef.current.shareId}`
     try {
       await navigator.clipboard.writeText(url)
       setCopied(true)
@@ -603,7 +598,7 @@ const NoteEditor = () => {
             <div className="space-y-2">
               <input
                 readOnly
-                value={getShareUrl(note.shareId || '')}
+                value={`http://localhost:5173/shared/${note.shareId || ''}`}
                 className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600"
               />
               <button

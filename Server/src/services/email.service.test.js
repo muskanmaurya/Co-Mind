@@ -1,10 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import {
-  buildInvitationContent,
-  createEmailTransport,
-  validateEmailConfiguration,
-} from './email.service.js'
+import { buildInvitationContent, createEmailTransport } from './email.service.js'
 
 test('formats a readable invitation and escapes user-controlled HTML', () => {
   const email = buildInvitationContent({
@@ -14,6 +10,7 @@ test('formats a readable invitation and escapes user-controlled HTML', () => {
     invitationLink: 'https://example.com/signup?email=a%40b.com&source=invite',
     role: 'viewer',
   })
+
   assert.equal(email.invitedEmail, 'collaborator@example.com')
   assert.match(email.subject, /Alex & Co invited you/)
   assert.match(email.text, /Your role: Viewer \(read-only access\)/)
@@ -51,35 +48,4 @@ test('creates SMTP transport from configured settings', () => {
       else process.env[key] = originalValues[key]
     }
   }
-})
-
-test('requires SMTP settings and a valid sender configuration', () => {
-  assert.throws(
-    () => validateEmailConfiguration({}),
-    /SMTP is not configured/
-  )
-  assert.throws(
-    () => validateEmailConfiguration({
-      SMTP_HOST: 'smtp.example.com',
-    }),
-    /SMTP sender is missing/
-  )
-  assert.throws(
-    () => validateEmailConfiguration({
-      SMTP_HOST: 'smtp.example.com',
-      SMTP_USER: 'smtp-user',
-    }),
-    /requires both SMTP_USER and SMTP_PASS/
-  )
-
-  assert.deepEqual(validateEmailConfiguration({
-    SMTP_HOST: 'smtp.example.com',
-    SMTP_USER: 'smtp-user',
-    SMTP_PASS: 'smtp-password',
-  }), {
-    host: 'smtp.example.com',
-    user: 'smtp-user',
-    pass: 'smtp-password',
-    from: '',
-  })
 })

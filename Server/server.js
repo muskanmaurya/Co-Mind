@@ -18,17 +18,10 @@ const app = express();
 const httpServer = createServer(app);
 dotenv.config();
 
-const isProduction = process.env.NODE_ENV === 'production';
-const configuredOrigins = process.env.CLIENT_ORIGINS
-    || (isProduction ? '' : 'http://localhost:5173,http://localhost:5174');
-const allowedOrigins = configuredOrigins
+const allowedOrigins = (process.env.CLIENT_ORIGINS || 'http://localhost:5173,http://localhost:5174')
     .split(',')
     .map(origin => origin.trim())
     .filter(Boolean);
-
-if (isProduction && allowedOrigins.length === 0) {
-    throw new Error('CLIENT_ORIGINS must contain the deployed frontend origin in production.');
-}
 
 app.use(cors({
     origin: (origin, callback) => {

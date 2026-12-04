@@ -1,7 +1,7 @@
 import { createHash, randomBytes, randomUUID } from 'crypto';
 import noteModel from '../models/notes.model.js';
 import invitationModel from '../models/invitation.model.js';
-import { sendInvitationEmail, validateEmailConfiguration } from '../services/email.service.js';
+import { sendInvitationEmail } from '../services/email.service.js';
 
 /**
  * Verify note ownership helper
@@ -16,47 +16,6 @@ const verifyOwnership = (note, userId) => {
 };
 
 const normalizeEmail = (email = '') => String(email).toLowerCase().trim();
-
-export const resolveClientUrl = ({
-  clientUrl = process.env.CLIENT_URL,
-  clientOrigins = process.env.CLIENT_ORIGINS,
-  nodeEnv = process.env.NODE_ENV,
-} = {}) => {
-  let configuredUrl = String(clientUrl || '').trim();
-
-  if (!configuredUrl) {
-    const publicOrigins = String(clientOrigins || '')
-      .split(',')
-      .map((origin) => origin.trim())
-      .filter(Boolean)
-      .filter((origin) => {
-        const { hostname } = new URL(origin);
-        return !['localhost', '127.0.0.1', '[::1]'].includes(hostname);
-      });
-
-    if (publicOrigins.length === 1) {
-      configuredUrl = publicOrigins[0];
-    }
-  }
-
-  if (!configuredUrl && nodeEnv !== 'production') {
-    configuredUrl = 'http://localhost:5173';
-  }
-
-  if (!configuredUrl) {
-    throw new Error('Set CLIENT_URL, or configure exactly one public CLIENT_ORIGINS value for invitation links.');
-  }
-
-  const url = new URL(configuredUrl);
-  if (!['http:', 'https:'].includes(url.protocol)) {
-    throw new Error('CLIENT_URL must use HTTP or HTTPS.');
-  }
-  if (nodeEnv === 'production' && url.protocol !== 'https:') {
-    throw new Error('CLIENT_URL must use HTTPS in production.');
-  }
-
-  return url;
-};
 
 const getCollaboratorRecord = (note, userEmail) => {
   const normalizedEmail = normalizeEmail(userEmail);
@@ -672,19 +631,6 @@ export const inviteCollaborator = async (req, res) => {
       return res.status(400).json({ message: 'Role must be editor or viewer' });
     }
 
-    let invitationUrl;
-    try {
-      invitationUrl = resolveClientUrl();
-    } catch (configError) {
-      return res.status(500).json({ message: configError.message });
-    }
-
-    try {
-      validateEmailConfiguration();
-    } catch (emailConfigError) {
-      return res.status(503).json({ message: emailConfigError.message });
-    }
-
     const note = await noteModel.findById(id);
     if (!note) {
       return res.status(404).json({ message: 'Note not found' });
@@ -732,6 +678,7 @@ export const inviteCollaborator = async (req, res) => {
       );
 
       // Send invitation email
+      const invitationUrl = new URL(process.env.CLIENT_URL || 'http://localhost:5173');
       const clientPath = invitationUrl.pathname.replace(/\/+$/, '');
       invitationUrl.pathname = clientPath.endsWith('/signup')
         ? clientPath

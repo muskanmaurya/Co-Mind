@@ -1,23 +1,14 @@
-const configuredBackendUrl = import.meta.env.VITE_BACKEND_API?.trim()
-const API_BASE = configuredBackendUrl || (import.meta.env.DEV ? 'http://localhost:8000' : '')
-
-export const getBackendUrl = () => {
-  if (!API_BASE) {
-    throw new Error('VITE_BACKEND_API must be set to the deployed backend URL.')
-  }
-
-  return API_BASE.replace(/\/+$/, '')
-}
+// const API_BASE = import.meta.env.VITE_API_BASE || 'http://localhost:8000'
+const API_BASE = 'http://localhost:8000'
 
 function getAuthHeader(token){
   return token ? { Authorization: `Bearer ${token}` } : {}
 }
 
 async function request(path, { method='GET', body, token } = {}){
-  const backendUrl = getBackendUrl()
   const headers = { 'Content-Type': 'application/json', ...getAuthHeader(token) }
   try {
-    const res = await fetch(`${backendUrl}${path}`, {
+    const res = await fetch(`${API_BASE}${path}`, {
       method,
       headers,
       body: body ? JSON.stringify(body) : undefined,
@@ -33,7 +24,7 @@ async function request(path, { method='GET', body, token } = {}){
     throw {
       status: 0,
       body: {
-        message: `Unable to reach the backend at ${backendUrl}. Make sure the server is running and CORS allows this origin.`,
+        message: `Unable to reach the backend at ${API_BASE}. Make sure the server is running and CORS allows this origin.`,
       },
     }
   }

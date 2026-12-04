@@ -31,7 +31,7 @@ Co-Mind is an AI-powered collaborative notes application that supports real-time
 Prerequisites:
 - Node.js 18+ and npm
 - MongoDB (Atlas recommended) or a local MongoDB instance
-- (Optional) SMTP account for sending invitation emails
+- SMTP account for sending invitation emails
 
 Server
 
@@ -47,9 +47,9 @@ Required environment variables (Server/.env):
 - `PORT` (default `8000`)
 - `MONGO_URI` — MongoDB connection string
 - `JWT_SECRET` — strong secret for signing tokens
-- `CLIENT_ORIGINS` — comma-separated frontend origins (e.g. `http://localhost:5173`)
-- `CLIENT_URL` — canonical frontend URL for email invitations (optional if one public `CLIENT_ORIGINS` entry is configured)
-- `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `EMAIL_FROM` — Nodemailer SMTP settings for invites
+- `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS` — Nodemailer SMTP settings
+- `EMAIL_FROM` — sender address accepted by your SMTP provider
+- `CLIENT_URL` — frontend origin used in invitation links (defaults to localhost in development)
 - `GEMINI_API_KEY` — optional for AI features
 
 Start server (choose whichever script your project uses):
@@ -71,9 +71,6 @@ cd Client
 npm install
 npm run dev
 ```
-
-2. Configure client environment:
-- `VITE_BACKEND_API` — backend origin (local development defaults to `http://localhost:8000`; set the deployed HTTPS backend URL in the frontend host's build environment)
 
 Open the app at the Vite URL (usually `http://localhost:5173`).
 
@@ -108,19 +105,17 @@ curl -X POST http://localhost:8000/notes/<NOTE_ID>/invite \
 
 ---
 
-**Production URL configuration**
+**Email delivery**
 
-- Set `VITE_BACKEND_API` in the frontend host to the deployed backend HTTPS origin. Socket.IO uses the same backend URL.
-- Set `CLIENT_URL` and `CLIENT_ORIGINS` in the backend host to the deployed frontend HTTPS origin.
-- Shared-note links use the current frontend origin. Invitation emails use `CLIENT_URL`.
-- Nodemailer SMTP works when the backend host allows SMTP egress. Render Free blocks ports 25, 465, and 587; Gmail uses 465 or 587, so use a backend host/plan that permits SMTP.
-- Keep environment files and credentials out of source control; use hosting-provider environment settings for production.
+- Invitation email uses Nodemailer and the SMTP settings in `Server/.env`.
+- Use an SMTP app password/key from your provider; do not use your regular account password unless the provider explicitly supports it.
+- The current local setup uses localhost URLs. Before deployment, the frontend API/socket URLs and server CORS/invitation origins must be configured for the deployed domains. Do not deploy with localhost URLs.
 
 ---
 
 **Troubleshooting**
 
-- "Failed to fetch" on auth calls: confirm the server is running on the expected port, `VITE_BACKEND_API` is correct, and `CLIENT_ORIGINS` contains your frontend origin.
+- "Failed to fetch" on auth calls: confirm the server is running on `http://localhost:8000` and allows your Vite origin (usually `http://localhost:5173`).
 - If you see `JWT_SECRET missing` in server logs, set `JWT_SECRET` in `Server/.env`.
 
 **Testing**

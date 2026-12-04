@@ -3,7 +3,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import test from 'node:test'
 import invitationModel from '../models/invitation.model.js'
 import noteModel from '../models/notes.model.js'
-import { acceptInvitation, resolveClientUrl } from './notes.controller.js'
+import { acceptInvitation } from './notes.controller.js'
 
 const makeResponse = () => ({
   statusCode: null,
@@ -42,25 +42,6 @@ const mockInvitationModels = (invitation, note) => {
     noteModel.findById = originalMethods.findNote
   }
 }
-
-test('uses the single configured public frontend origin when CLIENT_URL is omitted', () => {
-  const url = resolveClientUrl({
-    clientOrigins: 'http://localhost:5173,https://co-mind-one.vercel.app',
-    nodeEnv: 'production',
-  })
-
-  assert.equal(url.origin, 'https://co-mind-one.vercel.app')
-})
-
-test('requires CLIENT_URL when production has multiple public frontend origins', () => {
-  assert.throws(
-    () => resolveClientUrl({
-      clientOrigins: 'https://co-mind-one.vercel.app,https://preview-co-mind.vercel.app',
-      nodeEnv: 'production',
-    }),
-    /Set CLIENT_URL/
-  )
-})
 
 test('accepts a link for an authenticated account with a different email', async () => {
   const inviteToken = randomBytes(32).toString('base64url')
