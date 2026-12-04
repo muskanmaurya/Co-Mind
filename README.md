@@ -107,8 +107,11 @@ curl -X POST http://localhost:8000/notes/<NOTE_ID>/invite \
 
 **Email delivery**
 
-- Invitation email uses Nodemailer and the SMTP settings in `Server/.env`.
-- Use an SMTP app password/key from your provider; do not use your regular account password unless the provider explicitly supports it.
+- Local development can send invitations through Nodemailer SMTP using the settings in `Server/.env`.
+- Render Free blocks outbound SMTP on ports 25, 465, and 587. For that host, set `EMAIL_TRANSPORT=gmail-api` and configure `GMAIL_OAUTH_CLIENT_ID`, `GMAIL_OAUTH_CLIENT_SECRET`, and `GMAIL_OAUTH_REFRESH_TOKEN` on the backend. Nodemailer builds the email, and the Gmail API sends it over HTTPS.
+- The Gmail API sender must be the Google account authorized by the refresh token (or one of its configured send-as aliases). Create OAuth credentials with the `https://www.googleapis.com/auth/gmail.send` scope; keep all OAuth secrets in the backend host's environment settings.
+- If the Google OAuth consent screen remains in Testing, refresh tokens for Gmail scopes can expire after seven days. For ongoing production use, configure the consent screen appropriately and complete any Google verification it requires.
+- If using SMTP on a host that allows it, use an SMTP app password/key; do not use your regular Gmail password.
 - The current local setup uses localhost URLs. Before deployment, the frontend API/socket URLs and server CORS/invitation origins must be configured for the deployed domains. Do not deploy with localhost URLs.
 
 ---

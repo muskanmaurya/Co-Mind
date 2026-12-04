@@ -1,18 +1,17 @@
 import dotenv from 'dotenv';
-import { createEmailTransport } from './src/services/email.service.js';
+import { verifyEmailConnection } from './src/services/email.service.js';
 
 dotenv.config();
 
 try {
-  const transporter = createEmailTransport();
-  console.log('Verifying configured SMTP connection...');
-  try {
-    await transporter.verify();
+  console.log('Verifying configured email transport...');
+  const result = await verifyEmailConnection();
+  if (result?.transport === 'gmail-api') {
+    console.log('Gmail OAuth token exchange successful. Send a test invitation to verify Gmail send permission.');
+  } else {
     console.log('SMTP connection successful.');
-  } finally {
-    transporter.close();
   }
 } catch (error) {
-  console.error('SMTP connection failed:', error.message);
+  console.error('Email transport connection failed:', error.message);
   process.exitCode = 1;
 }

@@ -1,5 +1,9 @@
 import nodemailer from 'nodemailer'
 
+const gmailTokenUrl = 'https://oauth2.googleapis.com/token'
+const gmailApiUrl = 'https://gmail.googleapis.com/gmail/v1/users/me'
+let cachedGmailToken
+
 const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (character) => ({
   '&': '&amp;',
   '<': '&lt;',
@@ -7,6 +11,106 @@ const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (character
   '"': '&quot;',
   "'": '&#39;',
 })[character])
+
+const getEmailTransportMode = () => {
+  const mode = String(process.env.EMAIL_TRANSPORT || 'smtp').trim().toLowerCase()
+  if (!['smtp', 'gmail-api'].includes(mode)) {
+    throw new Error('EMAIL_TRANSPORT must be either smtp or gmail-api.')
+  }
+  return mode
+}
+
+const getGmailAccessToken = async () => {
+  const clientId = String(process.env.GMAIL_OAUTH_CLIENT_ID || '').trim()
+  const clientSecret = String(process.env.GMAIL_OAUTH_CLIENT_SECRET || '').trim()
+  const refreshToken = String(process.env.GMAIL_OAUTH_REFRESH_TOKEN || '').trim()
+
+  if (!clientId || !clientSecret || !refreshToken) {
+    throw new Error(
+      'Gmail API email requires GMAIL_OAUTH_CLIENT_ID, GMAIL_OAUTH_CLIENT_SECRET, and GMAIL_OAUTH_REFRESH_TOKEN.'
+    )
+  }
+
+  if (
+    cachedGmailToken &&
+    cachedGmailToken.clientId === clientId &&
+    cachedGmailToken.refreshToken === refreshToken &&
+    cachedGmailToken.expiresAt > Date.now() + 60_000
+  ) {
+    return cachedGmailToken.accessToken
+  }
+
+  const response = await fetch(gmailTokenUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      client_id: clientId,
+      client_secret: clientSecret,
+      refresh_token: refreshToken,
+      grant_type: 'refresh_token',
+    }),
+  })
+  const result = await response.json()
+
+  if (!response.ok || !result.access_token) {
+    const errorCode = result.error || `HTTP ${response.status}`
+    const description = result.error_description ? `: ${result.error_description}` : ''
+    throw new Error(`Gmail OAuth token request failed (${response.status} ${errorCode})${description}`)
+  }
+
+  const expiresIn = Number(result.expires_in) || 3600
+  cachedGmailToken = {
+    clientId,
+    refreshToken,
+    accessToken: result.access_token,
+    expiresAt: Date.now() + expiresIn * 1000,
+  }
+
+  return cachedGmailToken.accessToken
+}
+
+const gmailApiRequest = async (url, options = {}) => {
+  const accessToken = await getGmailAccessToken()
+  const response = await fetch(url, {
+    ...options,
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      ...(options.body ? { 'Content-Type': 'application/json' } : {}),
+      ...options.headers,
+    },
+  })
+  const result = await response.json()
+
+  if (!response.ok) {
+    const reason = result.error?.message || result.error || `HTTP ${response.status}`
+    throw new Error(`Gmail API request failed (HTTP ${response.status}): ${reason}`)
+  }
+
+  return result
+}
+
+const sendWithGmailApi = async (mailOptions) => {
+  const mimeTransport = nodemailer.createTransport({
+    streamTransport: true,
+    buffer: true,
+    newline: 'unix',
+  })
+
+  let message
+  try {
+    ({ message } = await mimeTransport.sendMail(mailOptions))
+  } finally {
+    mimeTransport.close()
+  }
+
+  const raw = Buffer.from(message).toString('base64url')
+  const result = await gmailApiRequest(`${gmailApiUrl}/messages/send`, {
+    method: 'POST',
+    body: JSON.stringify({ raw }),
+  })
+
+  return { messageId: result.id, threadId: result.threadId }
+}
 
 export const createEmailTransport = () => {
   const host = String(process.env.SMTP_HOST || '').trim()
@@ -59,6 +163,20 @@ export const createEmailTransport = () => {
     greetingTimeout: 10000,
     socketTimeout: 20000,
   })
+}
+
+export const verifyEmailConnection = async () => {
+  if (getEmailTransportMode() === 'gmail-api') {
+    await getGmailAccessToken()
+    return { authenticated: true, transport: 'gmail-api' }
+  }
+
+  const transporter = createEmailTransport()
+  try {
+    return await transporter.verify()
+  } finally {
+    transporter.close()
+  }
 }
 
 export const buildInvitationContent = ({ invitedEmail, noteTitle, inviterName, invitationLink, role }) => {
@@ -153,13 +271,13 @@ export const sendInvitationEmail = async (
   invitationLink,
   role = 'editor'
 ) => {
-  const transporter = createEmailTransport()
+  const transportMode = getEmailTransportMode()
   const smtpUser = String(process.env.SMTP_USER || process.env.EMAIL_USER || '').trim()
   const from = String(process.env.EMAIL_FROM || '').trim()
     || (smtpUser ? `"Co-Mind Workspace" <${smtpUser}>` : '')
 
   if (!from) {
-    throw new Error('EMAIL_FROM is required when SMTP authentication is not configured.')
+    throw new Error('EMAIL_FROM is required to send invitation emails.')
   }
 
   const email = buildInvitationContent({
@@ -171,14 +289,20 @@ export const sendInvitationEmail = async (
   })
 
   const replyTo = String(process.env.EMAIL_REPLY_TO || '').trim()
-  return transporter.sendMail({
+  const mailOptions = {
     from,
     to: email.invitedEmail,
     subject: email.subject,
     text: email.text,
     html: email.html,
     ...(replyTo ? { replyTo } : {}),
-  })
+  }
+
+  if (transportMode === 'gmail-api') {
+    return sendWithGmailApi(mailOptions)
+  }
+
+  return createEmailTransport().sendMail(mailOptions)
 }
 
 export default { sendInvitationEmail }
